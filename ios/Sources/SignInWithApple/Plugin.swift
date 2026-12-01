@@ -50,11 +50,26 @@ public class SignInWithApple: CAPPlugin, CAPBridgedPlugin {
 
 extension SignInWithApple: ASAuthorizationControllerDelegate {
     public func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
-        guard let appleIDCredential = authorization.credential as? ASAuthorizationAppleIDCredential else { return }
-
         let defaults = UserDefaults()
         let id = defaults.string(forKey: "callbackId") ?? ""
         guard let call = self.bridge?.savedCall(withID: id) else {
+            return
+        }
+
+        guard let appleIDCredential = authorization.credential as? ASAuthorizationAppleIDCredential else {
+            call.reject("Unexpected credential type returned by Apple.")
+            self.bridge?.releaseCall(call)
+            return
+        }
+
+        guard
+            let identityTokenData = appleIDCredential.identityToken,
+            let identityToken = String(data: identityTokenData, encoding: .utf8),
+            let authorizationCodeData = appleIDCredential.authorizationCode,
+            let authorizationCode = String(data: authorizationCodeData, encoding: .utf8)
+        else {
+            call.reject("Apple did not return an identity token or authorization code.")
+            self.bridge?.releaseCall(call)
             return
         }
 
@@ -64,8 +79,8 @@ extension SignInWithApple: ASAuthorizationControllerDelegate {
                 "email": appleIDCredential.email,
                 "givenName": appleIDCredential.fullName?.givenName,
                 "familyName": appleIDCredential.fullName?.familyName,
-                "identityToken": String(data: appleIDCredential.identityToken!, encoding: .utf8),
-                "authorizationCode": String(data: appleIDCredential.authorizationCode!, encoding: .utf8)
+                "identityToken": identityToken,
+                "authorizationCode": authorizationCode
             ]
         ]
 
