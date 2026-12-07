@@ -58,14 +58,27 @@ extension SignInWithApple: ASAuthorizationControllerDelegate {
             return
         }
 
+        // identityToken and authorizationCode are optional in AuthenticationServices.
+        // Reject instead of force-unwrapping so a missing value can't crash the host app.
+        guard
+            let identityTokenData = appleIDCredential.identityToken,
+            let identityToken = String(data: identityTokenData, encoding: .utf8),
+            let authorizationCodeData = appleIDCredential.authorizationCode,
+            let authorizationCode = String(data: authorizationCodeData, encoding: .utf8)
+        else {
+            call.reject("Sign in with Apple did not return a valid identity token and authorization code")
+            self.bridge?.releaseCall(call)
+            return
+        }
+
         let result = [
             "response": [
                 "user": appleIDCredential.user,
                 "email": appleIDCredential.email,
                 "givenName": appleIDCredential.fullName?.givenName,
                 "familyName": appleIDCredential.fullName?.familyName,
-                "identityToken": String(data: appleIDCredential.identityToken!, encoding: .utf8),
-                "authorizationCode": String(data: appleIDCredential.authorizationCode!, encoding: .utf8)
+                "identityToken": identityToken,
+                "authorizationCode": authorizationCode
             ]
         ]
 
